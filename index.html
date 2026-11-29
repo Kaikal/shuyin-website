@@ -1,0 +1,1457 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>疏音 · 安静、干净的本地音乐播放器</title>
+<meta name="description" content="疏音是一个本地优先的音乐播放器：扫描你自己的音乐库，接入你自己的平台账号，配上五段均衡器与空间音效。Windows、macOS、Android 手机、iPhone、车机与平板同一套体验。">
+<meta name="theme-color" content="#08080A">
+<meta property="og:title" content="疏音 · 安静、干净的本地音乐播放器">
+<meta property="og:description" content="本地曲库、多平台歌单、专业音效，收在一个干净安静的播放器里。">
+<meta property="og:image" content="./assets/icon.png">
+<link rel="icon" href="./assets/icon-32.png">
+<style>
+  /* ---------------------------------------------------------------- */
+  /* 设计变量：配色取自 App 图标（黑底 + 珊瑚橙波形 + 蓝点）           */
+  /* ---------------------------------------------------------------- */
+  :root {
+    --bg: #08080a;
+    --bg-soft: #0d0d11;
+    --card: rgba(255, 255, 255, .035);
+    --card-hi: rgba(255, 255, 255, .055);
+    --line: rgba(255, 255, 255, .09);
+    --line-hi: rgba(255, 255, 255, .16);
+    --fg: #f2f2f4;
+    --fg-2: #a2a2ac;
+    --fg-3: #6e6e78;
+    --accent: #fd8a6c;
+    --accent-soft: rgba(253, 138, 108, .12);
+    --blue: #5a9bd8;
+    --radius: 18px;
+    --maxw: 1120px;
+  }
+
+  * { box-sizing: border-box; }
+
+  html { -webkit-text-size-adjust: 100%; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+                 "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+    font-size: 16px;
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  a { color: inherit; text-decoration: none; }
+
+  .wrap {
+    width: 100%;
+    max-width: var(--maxw);
+    margin: 0 auto;
+    padding: 0 24px;
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* 顶部导航                                                          */
+  /* ---------------------------------------------------------------- */
+  .nav {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    backdrop-filter: saturate(180%) blur(18px);
+    -webkit-backdrop-filter: saturate(180%) blur(18px);
+    background: rgba(8, 8, 10, .72);
+    border-bottom: 1px solid transparent;
+    transition: border-color .3s ease;
+  }
+  .nav-in {
+    height: 64px;
+    display: flex;
+    align-items: center;
+    gap: 28px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 600;
+    font-size: 16px;
+    letter-spacing: .01em;
+    flex: none;
+  }
+  .brand img {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    display: block;
+  }
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 26px;
+    margin-left: auto;
+    font-size: 14.5px;
+    color: var(--fg-2);
+  }
+  .nav-links a:hover { color: var(--fg); }
+  .nav-cta {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    height: 36px;
+    padding: 0 16px;
+    border-radius: 10px;
+    border: 1px solid var(--line-hi);
+    background: var(--card-hi);
+    font-size: 14px;
+    transition: background .2s ease, border-color .2s ease;
+  }
+  .nav-cta:hover { background: rgba(253, 138, 108, .14); border-color: rgba(253, 138, 108, .45); }
+
+  /*
+   * 窄屏导航：桌面那五个锚点在小屏上塞不下（原来直接 display:none，等于把
+   * 功能 / 平台 / FAQ 三个入口全丢了，手机上只剩一个「下载」）。改成汉堡：
+   * 面板绝对定位挂在导航下方，浮在内容上而不是把页面往下顶。
+   */
+  .nav-burger { display: none; }
+  .nav-menu { display: none; }
+
+  /* ---------------------------------------------------------------- */
+  /* Hero                                                              */
+  /* ---------------------------------------------------------------- */
+  .hero {
+    position: relative;
+    padding: 92px 0 76px;
+    overflow: hidden;
+  }
+  /* 两团光斑：右上一团珊瑚，左下一团冷蓝，压得很淡 */
+  .hero::before,
+  .hero::after {
+    content: "";
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+    filter: blur(90px);
+  }
+  .hero::before {
+    width: 620px; height: 620px;
+    right: -220px; top: -240px;
+    background: radial-gradient(circle, rgba(253, 138, 108, .17), transparent 68%);
+  }
+  .hero::after {
+    width: 520px; height: 520px;
+    left: -260px; bottom: -300px;
+    background: radial-gradient(circle, rgba(90, 155, 216, .12), transparent 68%);
+  }
+  .hero-in {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 420px);
+    align-items: center;
+    gap: 52px;
+  }
+
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 28px;
+    padding: 0 12px 0 8px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    font-size: 12.5px;
+    color: var(--fg-2);
+    margin-bottom: 22px;
+  }
+  .eyebrow .dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 4px rgba(253, 138, 108, .16);
+  }
+
+  h1 {
+    margin: 0 0 20px;
+    font-size: 54px;
+    line-height: 1.12;
+    letter-spacing: -.02em;
+    font-weight: 600;
+  }
+  h1 .hl { color: var(--accent); }
+
+  .lede {
+    margin: 0 0 34px;
+    font-size: 17px;
+    line-height: 1.75;
+    color: var(--fg-2);
+    max-width: 46ch;
+  }
+
+  .cta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    height: 46px;
+    padding: 0 22px;
+    border-radius: 12px;
+    font-size: 15px;
+    font-weight: 500;
+    border: 1px solid transparent;
+    transition: transform .15s ease, background .2s ease, border-color .2s ease;
+  }
+  .btn:active { transform: scale(.985); }
+  .btn-primary {
+    background: var(--accent);
+    color: #1a0d08;
+    font-weight: 600;
+  }
+  .btn-primary:hover { background: #ff9d82; }
+  .btn-ghost {
+    border-color: var(--line-hi);
+    background: var(--card);
+    color: var(--fg);
+  }
+  .btn-ghost:hover { background: var(--card-hi); border-color: rgba(255, 255, 255, .26); }
+  .btn svg { width: 17px; height: 17px; flex: none; }
+  .btn .sz { color: currentColor; opacity: .55; font-size: 12.5px; font-weight: 400; }
+
+  .fineprint {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    font-size: 12.5px;
+    color: var(--fg-3);
+  }
+  .fineprint span { display: inline-flex; align-items: center; gap: 6px; }
+  .fineprint svg { width: 13px; height: 13px; }
+
+  /* 右侧：唱片 + 波形 */
+  .stage {
+    position: relative;
+    height: 420px;
+    display: grid;
+    place-items: center;
+  }
+  .stage-glow {
+    position: absolute;
+    width: 380px; height: 380px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(253, 138, 108, .2), transparent 62%);
+    filter: blur(30px);
+  }
+  .disc {
+    position: relative;
+    width: min(360px, 84%);
+    aspect-ratio: 1;
+    animation: spin 42s linear infinite;
+  }
+  .disc svg { width: 100%; height: 100%; display: block; }
+  .arm {
+    position: absolute;
+    right: -2%;
+    top: -6%;
+    width: 46%;
+    transform: rotate(-16deg);
+    transform-origin: 88% 12%;
+    pointer-events: none;
+  }
+  .waves {
+    position: absolute;
+    bottom: 4px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: flex-end;
+    gap: 4px;
+    height: 46px;
+  }
+  .waves i {
+    display: block;
+    width: 3px;
+    border-radius: 2px;
+    background: linear-gradient(180deg, rgba(253, 138, 108, .95), rgba(253, 138, 108, .28));
+    animation: bob 1.9s ease-in-out infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes bob {
+    0%, 100% { height: 22%; opacity: .55; }
+    50%      { height: 100%; opacity: 1; }
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* 特性条                                                            */
+  /* ---------------------------------------------------------------- */
+  .stats {
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    background: linear-gradient(180deg, rgba(255,255,255,.018), transparent);
+  }
+  .stats-in {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
+  }
+  .stat {
+    padding: 26px 26px 26px 0;
+    border-right: 1px solid var(--line);
+  }
+  .stat:last-child { border-right: 0; }
+  .stat b {
+    display: block;
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: -.01em;
+    margin-bottom: 3px;
+  }
+  .stat span { font-size: 13px; color: var(--fg-3); }
+
+  /* ---------------------------------------------------------------- */
+  /* 通用分节                                                          */
+  /* ---------------------------------------------------------------- */
+  section { position: relative; }
+
+  .sec {
+    padding: 92px 0;
+  }
+  .sec-head { max-width: 620px; margin-bottom: 48px; }
+  .sec-tag {
+    font-size: 12.5px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 14px;
+    font-weight: 600;
+  }
+  h2 {
+    margin: 0 0 14px;
+    font-size: 34px;
+    line-height: 1.3;
+    letter-spacing: -.015em;
+    font-weight: 600;
+  }
+  .sec-desc {
+    margin: 0;
+    color: var(--fg-2);
+    font-size: 15.5px;
+    line-height: 1.75;
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* 功能网格                                                          */
+  /* ---------------------------------------------------------------- */
+  .features {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .feat {
+    position: relative;
+    padding: 24px 22px 26px;
+    border-radius: var(--radius);
+    border: 1px solid var(--line);
+    background: var(--card);
+    transition: background .22s ease, border-color .22s ease, transform .22s ease;
+    overflow: hidden;
+  }
+  .feat::after {
+    /* 悬停时从图标处透出的一点暖光 */
+    content: "";
+    position: absolute;
+    top: -60px; left: -40px;
+    width: 180px; height: 180px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(253,138,108,.16), transparent 66%);
+    opacity: 0;
+    transition: opacity .3s ease;
+    pointer-events: none;
+  }
+  .feat:hover { background: var(--card-hi); border-color: var(--line-hi); transform: translateY(-2px); }
+  .feat:hover::after { opacity: 1; }
+  .feat-ico {
+    display: grid;
+    place-items: center;
+    width: 38px; height: 38px;
+    border-radius: 11px;
+    margin-bottom: 18px;
+    background: var(--accent-soft);
+    border: 1px solid rgba(253, 138, 108, .2);
+    color: var(--accent);
+  }
+  .feat-ico svg { width: 19px; height: 19px; }
+  .feat h3 {
+    margin: 0 0 7px;
+    font-size: 15.5px;
+    font-weight: 600;
+    letter-spacing: -.005em;
+  }
+  .feat p {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.65;
+    color: var(--fg-2);
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* 平台                                                              */
+  /* ---------------------------------------------------------------- */
+  /* 六端（Windows / 安卓手机 / 车机 / 平板 / iPhone / macOS）排成两行三列，
+     比一行六个更松，图标和那行小字也塞得下 */
+  .platforms {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .plat {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    padding: 18px;
+    border-radius: 14px;
+    border: 1px solid var(--line);
+    background: var(--card);
+  }
+  .plat-ico {
+    display: grid;
+    place-items: center;
+    width: 36px; height: 36px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, .05);
+    color: var(--fg-2);
+    flex: none;
+  }
+  .plat-ico svg { width: 18px; height: 18px; }
+  .plat b { display: block; font-size: 14.5px; font-weight: 550; line-height: 1.4; }
+  .plat span { font-size: 12.5px; color: var(--fg-3); }
+
+  /* ---------------------------------------------------------------- */
+  /* 下载                                                              */
+  /* ---------------------------------------------------------------- */
+  /*
+   * 六列底网格 + 卡片跨列：前四个卡各占 1/3（一行三个），最后两张 Apple 卡各占
+   * 1/2（一行两个）。这样 5 张卡排成「3 + 2」，第二行两张正好铺满，不会有
+   * 一行末尾留一个大空洞。
+   */
+  .dl-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .dl {
+    grid-column: span 2;
+    display: flex;
+    flex-direction: column;
+    padding: 26px 24px 24px;
+    border-radius: 20px;
+    border: 1px solid var(--line);
+    background: linear-gradient(180deg, rgba(255,255,255,.045), rgba(255,255,255,.015));
+  }
+  .dl.wide { grid-column: span 3; }
+  .dl.main {
+    border-color: rgba(253, 138, 108, .34);
+    background: linear-gradient(180deg, rgba(253, 138, 108, .09), rgba(255,255,255,.012));
+  }
+  .dl-top {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    margin-bottom: 16px;
+  }
+  .dl-ico {
+    display: grid;
+    place-items: center;
+    width: 40px; height: 40px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, .06);
+    color: var(--fg);
+    flex: none;
+  }
+  .dl.main .dl-ico { background: rgba(253, 138, 108, .16); color: var(--accent); }
+  .dl-ico svg { width: 20px; height: 20px; }
+  .dl h3 { margin: 0; font-size: 16px; font-weight: 600; }
+  /* 标题右侧的小标签（未签名等）：h3 是块级文本，inline-flex 的 badge 要手动对齐基线 */
+  .dl h3 .badge { margin-left: 7px; vertical-align: 1px; font-weight: 500; }
+  .dl-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 6px;
+    font-size: 12.5px;
+    color: var(--fg-3);
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 8px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    background: rgba(253, 138, 108, .16);
+    color: #ffb59f;
+    border: 1px solid rgba(253, 138, 108, .26);
+  }
+  .badge.gray {
+    background: rgba(255,255,255,.06);
+    color: var(--fg-2);
+    border-color: var(--line);
+  }
+  .dl-note {
+    margin: 0 0 22px;
+    font-size: 13px;
+    line-height: 1.65;
+    color: var(--fg-2);
+    flex: 1 1 auto;
+  }
+  .dl .btn { width: 100%; justify-content: center; height: 42px; font-size: 14px; }
+  .dl-foot {
+    margin: 18px 0 0;
+    font-size: 12.5px;
+    color: var(--fg-3);
+    text-align: center;
+  }
+  /* 备用线路：只有在 downloads.json 里配了 mirror 才出现（由脚本插入） */
+  .dl-mirror {
+    display: block;
+    margin-top: 10px;
+    text-align: center;
+    font-size: 12.5px;
+    color: var(--fg-3);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-color: var(--line-hi);
+  }
+  .dl-mirror:hover { color: var(--fg-2); }
+  .dl-mirror[hidden] { display: none; }
+  /* 下载地址还没配置时：按钮淡出，但保留点击——点了会跳到下载区看提示，不会 404 */
+  .btn.is-pending {
+    opacity: .45;
+    cursor: not-allowed;
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* FAQ                                                               */
+  /* ---------------------------------------------------------------- */
+  .faq {
+    max-width: 780px;
+  }
+  .faq details {
+    border-bottom: 1px solid var(--line);
+    padding: 4px 0;
+  }
+  .faq summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 20px 2px;
+    cursor: pointer;
+    font-size: 15.5px;
+    font-weight: 500;
+    list-style: none;
+  }
+  .faq summary::-webkit-details-marker { display: none; }
+  .faq summary::after {
+    content: "";
+    width: 9px; height: 9px;
+    border-right: 1.6px solid var(--fg-3);
+    border-bottom: 1.6px solid var(--fg-3);
+    transform: rotate(45deg) translateY(-2px);
+    transition: transform .24s ease;
+    flex: none;
+  }
+  .faq details[open] summary::after { transform: rotate(-135deg) translateY(-2px); }
+  .faq p {
+    margin: 0 0 22px;
+    padding-right: 32px;
+    font-size: 14.5px;
+    line-height: 1.8;
+    color: var(--fg-2);
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* 页脚                                                              */
+  /* ---------------------------------------------------------------- */
+  footer {
+    border-top: 1px solid var(--line);
+    padding: 46px 0 54px;
+    margin-top: 20px;
+  }
+  .foot-in {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 28px;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+  .foot-brand { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+  .foot-brand img { width: 24px; height: 24px; border-radius: 6px; }
+  .foot-links { display: flex; flex-wrap: wrap; gap: 22px; font-size: 13.5px; color: var(--fg-2); }
+  .foot-links a:hover { color: var(--fg); }
+  .disclaimer {
+    margin: 34px 0 0;
+    padding-top: 24px;
+    border-top: 1px solid rgba(255,255,255,.05);
+    font-size: 12.5px;
+    line-height: 1.85;
+    color: var(--fg-3);
+    max-width: 860px;
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* 响应式                                                            */
+  /* ---------------------------------------------------------------- */
+  @media (max-width: 1024px) {
+    .features { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .platforms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .hero-in { grid-template-columns: minmax(0, 1fr) minmax(0, 360px); gap: 32px; }
+    h1 { font-size: 44px; }
+  }
+
+  /*
+   * 平板 / 手机：文案优先。
+   *
+   * 原先这里用 order:-1 把唱片提到最前，390px 屏上一块 300px 高的唱片把首屏
+   * 吃满——标题和两个下载按钮全被挤到第二屏，落地页最该点的东西要滑一下才看得见。
+   * 改成文案在前、唱片跟着按钮当收尾，唱片缩到 200px 以内，波形条直接收掉
+   * （纯装饰，手机上只占高度）。
+   */
+  @media (max-width: 860px) {
+    .nav-links { display: none; }
+    .nav-burger {
+      display: grid;
+      place-items: center;
+      width: 36px; height: 36px;
+      padding: 0;
+      margin-left: 8px;
+      border-radius: 10px;
+      border: 1px solid var(--line-hi);
+      background: var(--card-hi);
+      color: var(--fg);
+      cursor: pointer;
+      flex: none;
+    }
+    .nav-burger svg { width: 18px; height: 18px; }
+    .nav-menu {
+      display: block;
+      position: absolute;
+      left: 0; right: 0;
+      top: 100%;
+      padding: 4px 0 8px;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      /* 不透明：半透明时底下的 H1 会透出来，看着像没盖住 */
+      background: var(--bg);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, .55);
+    }
+    .nav-menu[hidden] { display: none; }
+    .nav-menu a {
+      display: block;
+      padding: 13px 24px;
+      font-size: 15px;
+      color: var(--fg-2);
+    }
+    .nav-menu a:active { color: var(--fg); background: rgba(255, 255, 255, .05); }
+
+    .nav-cta { margin-left: auto; }
+
+    h1 { font-size: 38px; }
+    .hero { padding: 44px 0 44px; }
+    .hero-in { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .stage { order: 0; height: auto; margin-top: 40px; }
+    .stage-glow { width: 260px; height: 260px; filter: blur(24px); }
+    .disc { width: min(200px, 58%); }
+    .arm { width: 42%; }
+    .waves { display: none; }
+
+    .sec { padding: 62px 0; }
+    .sec-head { margin-bottom: 34px; }
+    .dl-grid { grid-template-columns: minmax(0, 1fr); }
+    .dl, .dl.wide { grid-column: auto; }
+    .stats-in { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stat { padding: 20px 18px 20px 0; }
+    .stat:nth-child(2n) { border-right: 0; }
+    .stat:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+  }
+
+  /*
+   * 手机（≤600）。两处结构性改动：
+   *
+   * 1. 特性条 2×2 → 单列。两列时「六个平台」那格要写
+   *    Windows / macOS / 安卓 / iPhone / 车机 / 平板，170px 宽折成三行，
+   *    跟旁边那格高度对不齐，整条看起来是乱的。
+   * 2. 平台卡 1 列 → 2 列 × 3 行。单列 6 张要 720px，手机上光平台区就滑掉一屏。
+   */
+  @media (max-width: 600px) {
+    .wrap { padding: 0 18px; }
+    .nav-in { height: 56px; gap: 10px; }
+    .brand { font-size: 15px; }
+    .brand img { width: 24px; height: 24px; }
+
+    h1 { font-size: 31px; line-height: 1.28; }
+    h2 { font-size: 23px; }
+    .lede { font-size: 15px; line-height: 1.72; }
+    .eyebrow { font-size: 12px; }
+
+    .hero { padding: 32px 0 40px; }
+    .cta-row { gap: 10px; }
+    .cta-row .btn { flex: 1 1 100%; justify-content: center; height: 50px; }
+    .fineprint { gap: 8px 14px; font-size: 12px; }
+    .stage { margin-top: 32px; }
+    .disc { width: min(180px, 54%); }
+
+    .stats-in { grid-template-columns: minmax(0, 1fr); }
+    .stat {
+      padding: 14px 0;
+      border-right: 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .stat:last-child { border-bottom: 0; }
+    .stat b { display: inline; font-size: 15.5px; margin: 0 8px 0 0; }
+    .stat span { font-size: 12.5px; }
+
+    .sec { padding: 48px 0; }
+    .sec-head { margin-bottom: 26px; }
+    .sec-tag { margin-bottom: 10px; }
+
+    .features { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .feat { padding: 16px 16px 18px; border-radius: 14px; }
+    .feat-ico { width: 32px; height: 32px; border-radius: 9px; margin-bottom: 11px; }
+    .feat-ico svg { width: 16px; height: 16px; }
+    .feat h3 { font-size: 14.5px; margin-bottom: 5px; }
+    .feat p { font-size: 13px; line-height: 1.6; }
+
+    .platforms { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .plat { padding: 12px; gap: 9px; border-radius: 12px; }
+    .plat-ico { width: 30px; height: 30px; border-radius: 8px; }
+    .plat-ico svg { width: 15px; height: 15px; }
+    .plat b { font-size: 13px; line-height: 1.35; }
+    .plat span { display: block; font-size: 11px; line-height: 1.35; }
+
+    .dl-grid { gap: 12px; }
+    .dl { padding: 16px; border-radius: 16px; }
+    .dl-top { margin-bottom: 12px; gap: 9px; }
+    .dl-ico { width: 34px; height: 34px; border-radius: 10px; }
+    .dl-ico svg { width: 17px; height: 17px; }
+    .dl h3 { font-size: 15px; }
+    .dl-note { font-size: 12.5px; margin-bottom: 16px; }
+    .dl .btn { height: 44px; }
+
+    .wave-sm { display: none; }
+  }
+
+  /* 手指点按不要出蓝色高亮块，按下反馈各自由 :active 处理 */
+  .btn, .nav-cta, .nav-burger, .nav-menu a, .plat, .feat, summary {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .disc, .waves i { animation: none !important; }
+    * { transition-duration: .01ms !important; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ================= 导航 ================= -->
+<nav class="nav">
+  <div class="wrap nav-in">
+    <a class="brand" href="./">
+      <img src="./assets/icon.png" alt="疏音">
+      <span>疏音</span>
+    </a>
+    <div class="nav-links">
+      <a href="#features">功能</a>
+      <a href="#platforms">平台</a>
+      <a href="#download">下载</a>
+      <a href="#faq">常见问题</a>
+      <a href="https://github.com/Kaikal/shuyin" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://gitee.com/ghpgitee/shuyin-update" target="_blank" rel="noopener">Gitee</a>
+    </div>
+    <a class="nav-cta" href="#download">下载</a>
+    <button class="nav-burger" type="button" aria-label="打开菜单" aria-expanded="false" aria-controls="nav-menu">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg>
+    </button>
+  </div>
+  <div class="nav-menu" id="nav-menu" hidden>
+    <a href="#features">功能</a>
+    <a href="#platforms">平台支持</a>
+    <a href="#download">下载</a>
+    <a href="#faq">常见问题</a>
+    <a href="https://github.com/Kaikal/shuyin" target="_blank" rel="noopener">GitHub</a>
+    <a href="https://gitee.com/ghpgitee/shuyin-update" target="_blank" rel="noopener">Gitee</a>
+  </div>
+</nav>
+
+<!-- ================= Hero ================= -->
+<header class="hero">
+  <div class="wrap hero-in">
+    <div>
+      <div class="eyebrow">
+        <i class="dot"></i>
+        <span data-dl-headline>v1.0.0 正式版 · 三端同一套体验</span>
+      </div>
+      <h1>音乐，回到<br><span class="hl">你自己</span>手上。</h1>
+      <p class="lede">
+        疏音是一个本地优先的音乐播放器。它读你硬盘里的歌，接你自己在各平台的账号，
+        再用一套专业的均衡器，把声音调成你喜欢的样子——不推送、不弹窗、不上传你的文件。
+      </p>
+      <div class="cta-row" id="heroCta">
+        <a class="btn btn-primary" data-dl="android" href="#download">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>
+          下载 Android 版
+          <span class="sz" data-dl-size="android">3.5 MB</span>
+        </a>
+        <a class="btn btn-ghost" data-dl="windows" href="#download">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="8" height="7" rx="1"/><rect x="13" y="4" width="8" height="7" rx="1"/><rect x="3" y="13" width="8" height="7" rx="1"/><rect x="13" y="13" width="8" height="7" rx="1"/></svg>
+          下载 Windows 版
+          <span class="sz" data-dl-size="windows">5.6 MB</span>
+        </a>
+      </div>
+      <div class="fineprint">
+        <span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m20 6-11 11-5-5"/></svg>
+          无需注册，本地播放直接可用
+        </span>
+        <span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m20 6-11 11-5-5"/></svg>
+          无广告、无会员
+        </span>
+        <span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m20 6-11 11-5-5"/></svg>
+          文件不离开你的设备
+        </span>
+      </div>
+    </div>
+
+    <!-- 唱片视觉 -->
+    <div class="stage" aria-hidden="true">
+      <div class="stage-glow"></div>
+      <div class="disc">
+        <svg viewBox="0 0 400 400">
+          <defs>
+            <radialGradient id="discFace" cx="42%" cy="34%" r="78%">
+              <stop offset="0%" stop-color="#23232a"/>
+              <stop offset="52%" stop-color="#141419"/>
+              <stop offset="100%" stop-color="#0a0a0d"/>
+            </radialGradient>
+            <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#ffffff" stop-opacity=".09"/>
+              <stop offset="42%" stop-color="#ffffff" stop-opacity="0"/>
+              <stop offset="100%" stop-color="#ffffff" stop-opacity=".05"/>
+            </linearGradient>
+          </defs>
+          <circle cx="200" cy="200" r="196" fill="url(#discFace)"/>
+          <g stroke="#ffffff" stroke-opacity=".035" fill="none">
+            <circle cx="200" cy="200" r="184"/>
+            <circle cx="200" cy="200" r="172"/>
+            <circle cx="200" cy="200" r="160"/>
+            <circle cx="200" cy="200" r="148"/>
+            <circle cx="200" cy="200" r="136"/>
+            <circle cx="200" cy="200" r="124"/>
+            <circle cx="200" cy="200" r="112"/>
+            <circle cx="200" cy="200" r="100"/>
+          </g>
+          <circle cx="200" cy="200" r="196" fill="url(#sheen)"/>
+          <circle cx="200" cy="200" r="70" fill="#0b0b0f" stroke="#ffffff" stroke-opacity=".12"/>
+          <circle cx="200" cy="200" r="60" fill="none" stroke="#fd8a6c" stroke-opacity=".5" stroke-width="2"/>
+          <circle cx="200" cy="200" r="12" fill="#fd8a6c"/>
+          <circle cx="200" cy="200" r="4" fill="#0b0b0f"/>
+        </svg>
+      </div>
+      <svg class="arm" viewBox="0 0 200 200" aria-hidden="true">
+        <g stroke-linecap="round">
+          <circle cx="176" cy="24" r="13" fill="#1a1a20" stroke="#ffffff" stroke-opacity=".2"/>
+          <circle cx="176" cy="24" r="4.5" fill="#ffffff" fill-opacity=".35"/>
+          <line x1="170" y1="32" x2="66" y2="150" stroke="#ffffff" stroke-opacity=".3" stroke-width="7"/>
+          <line x1="170" y1="32" x2="66" y2="150" stroke="#ffffff" stroke-opacity=".1" stroke-width="2.5"/>
+          <rect x="44" y="150" width="34" height="15" rx="3.5" fill="#23232a" stroke="#ffffff" stroke-opacity=".24" transform="rotate(-42 61 157)"/>
+        </g>
+      </svg>
+      <div class="waves">
+        <i style="animation-delay:0s"></i><i style="animation-delay:-.12s"></i>
+        <i style="animation-delay:-.24s"></i><i style="animation-delay:-.36s"></i>
+        <i style="animation-delay:-.48s"></i><i style="animation-delay:-.6s"></i>
+        <i style="animation-delay:-.72s"></i><i style="animation-delay:-.84s"></i>
+        <i style="animation-delay:-.96s"></i><i style="animation-delay:-1.08s"></i>
+        <i style="animation-delay:-1.2s"></i><i style="animation-delay:-1.32s"></i>
+        <i style="animation-delay:-1.44s"></i><i style="animation-delay:-1.56s"></i>
+        <i style="animation-delay:-1.68s"></i><i style="animation-delay:-1.8s"></i>
+        <i style="animation-delay:-1.92s"></i><i style="animation-delay:-2.04s"></i>
+        <i style="animation-delay:-2.16s"></i><i style="animation-delay:-2.28s"></i>
+        <i style="animation-delay:-2.4s"></i><i style="animation-delay:-2.52s"></i>
+        <i style="animation-delay:-2.64s"></i><i style="animation-delay:-2.76s"></i>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- ================= 特性条 ================= -->
+<div class="stats">
+  <div class="wrap stats-in">
+    <div class="stat">
+      <b>本地优先</b>
+      <span>曲库只存在你的设备上</span>
+    </div>
+    <div class="stat">
+      <b>5 家平台账号</b>
+      <span>QQ 音乐 / 网易云 / 酷狗 / 酷我 / 咪咕</span>
+    </div>
+    <div class="stat">
+      <b>五段均衡 + 空间音效</b>
+      <span>60Hz 到 14kHz，逐段可调</span>
+    </div>
+    <div class="stat">
+      <b>六个平台</b>
+      <span>Windows / macOS / 安卓 / iPhone / 车机 / 平板</span>
+    </div>
+  </div>
+</div>
+
+<main>
+  <!-- ================= 功能 ================= -->
+  <section class="sec" id="features">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-tag">Features</div>
+        <h2>该有的都有，不该有的一个没有</h2>
+        <p class="sec-desc">
+          没有推荐瀑布流，没有开屏广告，没有「猜你喜欢」。打开就是你自己的歌。
+        </p>
+      </div>
+
+      <div class="features">
+        <article class="feat">
+          <div class="feat-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+          </div>
+          <h3>本地曲库</h3>
+          <p>扫描设备里的音乐文件夹，自动读取标签、封面与内嵌歌词，FLAC、ALAC 等无损格式照常播。</p>
+        </article>
+
+        <article class="feat">
+          <div class="feat-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18M3.5 9h17M3.5 15h17"/></svg>
+          </div>
+          <h3>多平台账号</h3>
+          <p>用自己的账号登录 QQ 音乐、网易云、酷狗、酷我或咪咕，歌单、收藏与日推一并接进来。</p>
+        </article>
+
+        <article class="feat">
+          <div class="feat-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4"/><path d="M12 6.5v3M12 14.5v3"/></svg>
+          </div>
+          <h3>沉浸播放页</h3>
+          <p>唱片式封面缓缓转动，歌词逐行滚动，底部频谱跟着节奏起伏。手机上还能左右翻页切换歌词。</p>
+        </article>
+
+        <article class="feat">
+          <div class="feat-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 20V9M12 20V4M18 20v-7"/><circle cx="6" cy="6.5" r="1.6"/><circle cx="12" cy="6.5" r="1.6"/><circle cx="18" cy="6.5" r="1.6"/></svg>
+          </div>
+          <h3>专业音效</h3>
+          <p>五段图形均衡器、左右声道平衡、前置增益，再加 3D 旋转、宽广、耳机增强等空间音效。</p>
+        </article>
+
+        <article class="feat">
+          <div class="feat-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M9 9.5h6M9 12.5h4"/></svg>
+          </div>
+          <h3>桌面歌词</h3>
+          <p>歌词固定在桌面最上层，播放控制收进一个悬浮条。写东西的时候也能跟着哼。</p>
+        </article>
+
+        <article class="feat">
+          <div class="feat-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/><path d="M18 15v6M15 18h6"/></svg>
+          </div>
+          <h3>歌单与队列</h3>
+          <p>拖拽整理顺序，跨平台收藏收进一处，整单连播，退出再进还是上次那一首。</p>
+        </article>
+
+        <article class="feat">
+          <div class="feat-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17a5 5 0 0 1 .6-9.96A6 6 0 0 1 19 9.2 4 4 0 0 1 18 17"/><path d="M12 11v7M9.5 15.5 12 18l2.5-2.5"/></svg>
+          </div>
+          <h3>配置云同步</h3>
+          <p>歌单、收藏、主题与音效设置打包存进你自己的云环境，换设备一条指令接上。</p>
+        </article>
+
+        <article class="feat">
+          <div class="feat-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="13" height="10" rx="1.8"/><path d="M2.5 18h12"/><rect x="17" y="9" width="4.5" height="9" rx="1.4"/></svg>
+          </div>
+          <h3>跨端一致</h3>
+          <p>同一套界面与快捷键上手即用。车机横屏、平板大屏都有单独排过版，不是简单放大。</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 平台 ================= -->
+  <section class="sec" id="platforms" style="padding-top:0">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-tag">Platforms</div>
+        <h2>装在哪儿都能用</h2>
+        <p class="sec-desc">同一份前端跑在 Windows、macOS、安卓与 iPhone 上，设置、歌单、播放习惯都跟着你走。</p>
+      </div>
+      <div class="platforms">
+        <div class="plat">
+          <div class="plat-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="8" height="7" rx="1"/><rect x="13" y="4" width="8" height="7" rx="1"/><rect x="3" y="13" width="8" height="7" rx="1"/><rect x="13" y="13" width="8" height="7" rx="1"/></svg>
+          </div>
+          <div><b>Windows</b><span>Windows 10 / 11</span></div>
+        </div>
+        <div class="plat">
+          <div class="plat-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.5" width="11" height="19" rx="2.6"/><path d="M10.5 18.5h3"/></svg>
+          </div>
+          <div><b>Android 手机</b><span>Android 8.0 及以上</span></div>
+        </div>
+        <div class="plat">
+          <div class="plat-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13.5 4.6 8A2.5 2.5 0 0 1 7 6.2h10A2.5 2.5 0 0 1 19.4 8L21 13.5v4a1 1 0 0 1-1 1h-1.6a1 1 0 0 1-1-1v-1H6.6v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><circle cx="7.6" cy="13.6" r="1"/><circle cx="16.4" cy="13.6" r="1"/></svg>
+          </div>
+          <div><b>车机</b><span>横屏全屏 · 大按钮</span></div>
+        </div>
+        <div class="plat">
+          <div class="plat-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 20.5h8"/></svg>
+          </div>
+          <div><b>平板</b><span>横竖屏自适应排版</span></div>
+        </div>
+        <div class="plat">
+          <div class="plat-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.5" width="11" height="19" rx="2.6"/><path d="M10.5 18.5h3"/></svg>
+          </div>
+          <div><b>iPhone</b><span>iOS 16.2+ · 需自签名</span></div>
+        </div>
+        <div class="plat">
+          <div class="plat-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="11" rx="1.8"/><path d="M2 19h20"/></svg>
+          </div>
+          <div><b>macOS</b><span>Apple / Intel 通用</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 下载 ================= -->
+  <section class="sec" id="download">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-tag">Download</div>
+        <h2>下载疏音</h2>
+        <p class="sec-desc">
+          安装包很小，没有捆绑、没有启动器。安卓端首次安装需要允许「安装未知来源应用」，
+          因为疏音没有上架应用商店。
+        </p>
+      </div>
+
+      <div class="dl-grid">
+        <article class="dl main" data-card="android">
+          <div class="dl-top">
+            <div class="dl-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.5" width="11" height="19" rx="2.6"/><path d="M10.5 18.5h3"/></svg>
+            </div>
+            <div>
+              <h3>Android 手机版</h3>
+              <div class="dl-meta"><span data-dl-ver="android">v1.0.0</span><span>·</span><span data-dl-size="android">3.5 MB</span></div>
+            </div>
+          </div>
+          <p class="dl-note">手机与平板通用。平板会自动切到大屏排版，不需要另装。</p>
+          <a class="btn btn-primary" data-dl="android" href="#download">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>
+            下载 APK
+          </a>
+        </article>
+
+        <article class="dl" data-card="car">
+          <div class="dl-top">
+            <div class="dl-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13.5 4.6 8A2.5 2.5 0 0 1 7 6.2h10A2.5 2.5 0 0 1 19.4 8L21 13.5v4a1 1 0 0 1-1 1h-1.6a1 1 0 0 1-1-1v-1H6.6v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><circle cx="7.6" cy="13.6" r="1"/><circle cx="16.4" cy="13.6" r="1"/></svg>
+            </div>
+            <div>
+              <h3>Android 车机版</h3>
+              <div class="dl-meta"><span data-dl-ver="car">v1.0.0</span><span>·</span><span data-dl-size="car">3.5 MB</span></div>
+            </div>
+          </div>
+          <p class="dl-note">为车机横屏单独排版，控件更大、层级更浅，开车时不至于盯着屏幕找按钮。</p>
+          <a class="btn btn-ghost" data-dl="car" href="#download">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>
+            下载 APK
+          </a>
+        </article>
+
+        <article class="dl" data-card="windows">
+          <div class="dl-top">
+            <div class="dl-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="8" height="7" rx="1"/><rect x="13" y="4" width="8" height="7" rx="1"/><rect x="3" y="13" width="8" height="7" rx="1"/><rect x="13" y="13" width="8" height="7" rx="1"/></svg>
+            </div>
+            <div>
+              <h3>Windows 桌面版</h3>
+              <div class="dl-meta"><span data-dl-ver="windows">v1.0.0</span><span>·</span><span data-dl-size="windows">5.6 MB</span></div>
+            </div>
+          </div>
+          <p class="dl-note">支持桌面歌词、全局媒体键与本地曲库。安装包没有做数字签名，Windows 可能提示「未知发布者」，点「更多信息 → 仍要运行」即可。</p>
+          <a class="btn btn-ghost" data-dl="windows" href="#download">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>
+            下载安装包
+          </a>
+        </article>
+
+        <!--
+          Apple 两端的包都是未签名的，卡片上必须写清楚：
+          用户下载后装不上，比下载不到更糟。文案按「说清楚要做什么」写，不做承诺。
+        -->
+        <article class="dl wide" data-card="ios">
+          <div class="dl-top">
+            <div class="dl-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.5" width="11" height="19" rx="2.6"/><path d="M10.5 18.5h3"/></svg>
+            </div>
+            <div>
+              <h3>iPhone 版<span class="badge gray">未签名</span></h3>
+              <div class="dl-meta"><span data-dl-ver="ios">v1.0.0</span><span>·</span><span data-dl-size="ios">4.6 MB</span></div>
+            </div>
+          </div>
+          <p class="dl-note">
+            只提供未签名 IPA。装之前要先用自己的 Apple ID 签一次名——Sideloadly、爱思助手、AltStore 都行，
+            教程在<a href="#faq" style="color:var(--accent)">常见问题</a>里。签名后的 App 有效期 7 天，到期重签即可。
+          </p>
+          <a class="btn btn-ghost" data-dl="ios" href="#download">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>
+            下载 IPA
+          </a>
+        </article>
+
+        <article class="dl wide" data-card="macos">
+          <div class="dl-top">
+            <div class="dl-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="11" rx="1.8"/><path d="M2 19h20"/></svg>
+            </div>
+            <div>
+              <h3>macOS 版<span class="badge gray">未签名</span></h3>
+              <div class="dl-meta"><span data-dl-ver="macos">v1.0.0</span><span>·</span><span data-dl-size="macos">11 MB</span></div>
+            </div>
+          </div>
+          <p class="dl-note">
+            Apple 芯片与 Intel 通用。首次打开会被 Gatekeeper 拦下：在访达里右键图标选「打开」，
+            或到「系统设置 → 隐私与安全性」点「仍要打开」。macOS 26 也能用。</p>
+          <a class="btn btn-ghost" data-dl="macos" href="#download">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>
+            下载 dmg
+          </a>
+        </article>
+      </div>
+
+      <p class="dl-foot">
+        其他下载渠道：
+        <a href="https://gitee.com/ghpgitee/shuyin-update/releases" target="_blank" rel="noopener" style="color:var(--accent)">Gitee Releases</a>
+        ·
+        <a href="https://github.com/Kaikal/shuyin/releases" target="_blank" rel="noopener" style="color:var(--accent)">GitHub Releases</a>
+        · 源码：
+        <a href="https://github.com/Kaikal/shuyin" target="_blank" rel="noopener" style="color:var(--accent)">GitHub</a>
+        /
+        <a href="https://gitee.com/ghpgitee/shuyin-update" target="_blank" rel="noopener" style="color:var(--accent)">Gitee</a>
+      </p>
+      <p class="dl-foot">装好后如果遇到问题，先看一眼 <a href="#faq" style="color:var(--accent)">常见问题</a>，大部分都能在里面找到答案。</p>
+    </div>
+  </section>
+
+  <!-- ================= FAQ ================= -->
+  <section class="sec" id="faq" style="padding-top:0">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-tag">FAQ</div>
+        <h2>常见问题</h2>
+      </div>
+      <div class="faq">
+        <details open>
+          <summary>疏音提供音乐内容吗？</summary>
+          <p>
+            不提供。疏音本身不含任何音频文件，也不内置任何音源。你听到的内容，一部分是你设备上本来就有的文件，
+            另一部分是在对应平台用你自己的账号获取的。会员权益、可播范围都以各平台的服务条款为准。
+          </p>
+        </details>
+        <details>
+          <summary>不上架应用商店，怎么安装？</summary>
+          <p>
+            安卓端下载 APK 后直接安装即可，系统可能会提示「未知来源应用」，在安装界面允许一次即可。
+            Windows 端下载的是 Tauri 打包的安装程序，体积比 Electron 方案小很多，也不需要额外装运行库；
+            安装包没做数字签名，SmartScreen 可能提示「未知发布者」，点「更多信息 → 仍要运行」。
+            macOS 端是 dmg，拖进「应用程序」后首次打开要右键 →「打开」。
+          </p>
+        </details>
+        <details>
+          <summary>iPhone 上怎么安装？</summary>
+          <p>
+            疏音没有 Apple 开发者账号，所以提供的是未签名 IPA，需要你自己签一次名。
+            电脑上装 Sideloadly（或爱思助手），手机用数据线连上电脑，把下载的 IPA 拖进去，
+            填自己的 Apple ID，点开始就行。免费 Apple ID 签出来的 App 有效期 7 天，到期重新签一次即可，
+            本地曲库、歌单和收藏都在沙箱里，不会因为重签丢失。
+          </p>
+        </details>
+        <details>
+          <summary>我的数据会被上传吗？</summary>
+          <p>
+            曲库索引、播放记录、收藏、主题、音效参数都只存在本机。云同步是可选项，用的是你自己的云环境，
+            数据在你自己的账号下——疏音没有中转服务器，也没有账号体系，不注册就能用。
+          </p>
+        </details>
+        <details>
+          <summary>电脑和手机之间怎么同步？</summary>
+          <p>
+            两种方式：导出配置包（U 盘、微信传文件都行），或者登录你自己的云环境后一键同步。
+            同步的内容是歌单、收藏、主题、音效参数和快捷键，不包括音频文件本身。
+          </p>
+        </details>
+        <details>
+          <summary>为什么各平台的版本号不一样？</summary>
+          <p>
+            各端是从不同时间点接进来的，版本号各走一条线：安卓迭代最久，桌面端和 iOS 端起点更晚，
+            所以数字不能横向比较。另外桌面端有几项 Windows 专属能力（壁纸嵌入、全局快捷键、托盘点歌）
+            在 macOS 上没有对应的系统接口，功能不是完全等价——这一点以各自的功能说明为准，不看版本号。
+          </p>
+        </details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ================= 页脚 ================= -->
+<footer>
+  <div class="wrap">
+    <div class="foot-in">
+      <div class="foot-brand">
+        <img src="./assets/icon.png" alt="疏音">
+        <span>疏音</span>
+      </div>
+      <div class="foot-links">
+        <a href="#features">功能</a>
+        <a href="#platforms">平台支持</a>
+        <a href="#download">下载</a>
+        <a href="#faq">常见问题</a>
+        <a href="https://github.com/Kaikal/shuyin" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://gitee.com/ghpgitee/shuyin-update" target="_blank" rel="noopener">Gitee</a>
+      </div>
+    </div>
+    <p class="disclaimer">
+      疏音是一个本地音乐播放工具，不提供、不存储、不分发任何音乐内容，也不内置任何音源。
+      软件中的在线内容均来自用户自行登录的第三方平台账号，请遵守对应平台的服务条款及所在地区的法律法规。
+      本站仅提供软件安装包的下载。
+      <br>© 2026 疏音 · 保留所有权利
+    </p>
+  </div>
+</footer>
+
+<script>
+  // 导航栏在滚动后加一条细边框：只在真正滚动时才有分隔感
+  (function () {
+    var nav = document.querySelector('.nav');
+    var onScroll = function () {
+      nav.style.borderBottomColor = window.scrollY > 8 ? 'rgba(255,255,255,.08)' : 'transparent';
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+  })();
+
+  /*
+   * 窄屏汉堡菜单。
+   *
+   * 面板用 [hidden] 控制而不是只管 class：不加这个属性，键盘 Tab 和读屏还会
+   * 摸到收起状态下的链接。点任意锚点后立刻收起，否则面板会盖在刚跳过去的内容上。
+   * 点面板外部也收起——手机上手指一滑就离开导航，留着面板挡视线。
+   */
+  (function () {
+    var burger = document.querySelector('.nav-burger');
+    var menu = document.getElementById('nav-menu');
+    if (!burger || !menu) return;
+
+    function setOpen(open) {
+      menu.hidden = !open;
+      burger.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+
+    burger.addEventListener('click', function () {
+      setOpen(menu.hidden);
+    });
+
+    menu.addEventListener('click', function (e) {
+      if (e.target.closest('a')) setOpen(false);
+    });
+
+    document.addEventListener('click', function (e) {
+      if (menu.hidden) return;
+      if (menu.contains(e.target) || burger.contains(e.target)) return;
+      setOpen(false);
+    });
+  })();
+</script>
+
+<script>
+  /*
+   * 下载地址全部来自同目录的 downloads.json —— 页面本身不携带安装包。
+   *
+   * 这样页面和安装包可以分开托管：页面放静态托管（几十 KB，流量可忽略），
+   * 安装包放 Gitee 的发行版（几十 MB，不占托管额度）。发版时只改
+   * downloads.json 一个文件，不用动这个 HTML。
+   *
+   * 取不到配置时按钮降级成灰态，而不是跳到 404 —— 先传页面、后配地址也不会出丑。
+   */
+  (function () {
+    var btns = document.querySelectorAll('[data-dl]');
+    if (!btns.length) return;
+
+    var FOOT_DEFAULT = document.querySelector('.dl-foot');
+    function pendingNote() {
+      if (FOOT_DEFAULT) FOOT_DEFAULT.textContent = '下载地址尚未配置，请稍后重试。';
+    }
+    // 先灰着，等配置到手再点亮：避免加载那几百毫秒里点到一个空链接
+    for (var b = 0; b < btns.length; b++) btns[b].classList.add('is-pending');
+
+    function fmtSize(bytes) {
+      if (!bytes || bytes < 1024) return '';
+      return (bytes / 1048576).toFixed(1) + ' MB';
+    }
+
+    function resolve(cfg, it) {
+      if (it.url) return it.url;
+      if (!cfg.base || !it.tag || !it.file) return '';
+      return cfg.base.replace(/\/+$/, '') + '/' + it.tag + '/' + it.file;
+    }
+
+    /*
+     * 首屏那两个按钮 + 下载卡的高亮，都要看**访客手里是什么设备**。
+     *
+     * 以前这颗「主按钮」写死成 Android，Windows 用户打开也顶着一个安卓下载链接，
+     * 点下去就是下错包。判定只看 UA（iPadOS 13+ 自称 Macintosh，得靠触点数区分），
+     * 判不出来就退回 Android + Windows 这一对——和以前的默认行为一致。
+     */
+    function guessPlatform() {
+      var ua = navigator.userAgent || '';
+      var touch = (navigator.maxTouchPoints || 0) > 1;
+      if (/iPhone|iPod|iPad/i.test(ua)) return 'ios';
+      if (/Android/i.test(ua)) return 'android';
+      if (/Macintosh|Mac OS X/i.test(ua)) return touch ? 'ios' : 'macos';
+      if (/Windows/i.test(ua)) return 'windows';
+      return '';
+    }
+
+    var LABELS = {
+      android: '下载 Android 版',
+      windows: '下载 Windows 版',
+      ios: '下载 iPhone / iPad 版',
+      macos: '下载 macOS 版'
+    };
+    var ICONS = {
+      android: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>',
+      ios: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>',
+      windows: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="8" height="7" rx="1"/><rect x="13" y="4" width="8" height="7" rx="1"/><rect x="3" y="13" width="8" height="7" rx="1"/><rect x="13" y="13" width="8" height="7" rx="1"/></svg>',
+      macos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="11" rx="1.8"/><path d="M2 19h20"/></svg>'
+    };
+    /* 主推旁边那颗放谁：手机配桌面、苹果配苹果，是同一个人的第二台设备 */
+    var PAIR = { android: 'windows', windows: 'android', ios: 'macos', macos: 'ios' };
+
+    function ctaHtml(id, kind, urls, sizes) {
+      if (!urls[id]) return '';
+      var sz = sizes[id] ? '<span class="sz">' + sizes[id] + '</span>' : '';
+      return '<a class="btn ' + kind + '" data-dl="' + id + '" href="' + urls[id] + '">' +
+        (ICONS[id] || '') + LABELS[id] + sz + '</a>';
+    }
+
+    function applyDevice(urls, sizes) {
+      var main = guessPlatform();
+      if (!urls[main]) main = urls.android ? 'android' : (urls.windows ? 'windows' : '');
+      if (!main) return;
+      var second = PAIR[main] || '';
+      if (!urls[second]) second = main === 'android' ? 'windows' : (urls.android ? 'android' : '');
+      if (!urls[second]) second = '';
+
+      var hero = document.getElementById('heroCta');
+      if (hero) hero.innerHTML = ctaHtml(main, 'btn-primary', urls, sizes) + ctaHtml(second, 'btn-ghost', urls, sizes);
+
+      /* 下载区的高亮也跟过去：卡片主色 + 按钮实心，别的都退回描边 */
+      var cards = document.querySelectorAll('[data-card]');
+      for (var i = 0; i < cards.length; i++) {
+        var id = cards[i].getAttribute('data-card');
+        /* 车机版永远不当主推——访客手里不可能只有一台车机 */
+        var on = id === main && id !== 'car';
+        cards[i].classList.toggle('main', on);
+        var a = cards[i].querySelector('a[data-dl]');
+        if (a && urls[id]) a.className = 'btn ' + (on ? 'btn-primary' : 'btn-ghost');
+      }
+    }
+
+    fetch('./downloads.json', { cache: 'no-cache' })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (cfg) {
+        var items = cfg.items || [];
+        var resolved = 0;
+        var urls = {}, sizes = {};
+
+        for (var i = 0; i < items.length; i++) {
+          (function (it) {
+            var url = resolve(cfg, it);
+            var links = document.querySelectorAll('[data-dl="' + it.id + '"]');
+            urls[it.id] = url;
+            sizes[it.id] = fmtSize(it.size);
+
+            if (url) resolved++;
+            for (var j = 0; j < links.length; j++) {
+              if (!url) continue;
+              links[j].href = url;
+              links[j].classList.remove('is-pending');
+            }
+
+            // 备用线路只挂在下载卡里，不往首屏那排按钮里塞（会破坏 flex 排布）
+            if (url && it.mirror) {
+              for (var k = 0; k < links.length; k++) {
+                var el = links[k];
+                if (!el.closest('.dl')) continue;
+                var mir = document.createElement('a');
+                mir.className = 'dl-mirror';
+                mir.href = it.mirror;
+                mir.textContent = '下不动？换备用线路';
+                el.parentNode.insertBefore(mir, el.nextSibling);
+              }
+            }
+
+            if (it.version) {
+              var vers = document.querySelectorAll('[data-dl-ver="' + it.id + '"]');
+              for (var m = 0; m < vers.length; m++) vers[m].textContent = 'v' + it.version;
+            }
+
+            var sz = fmtSize(it.size);
+            if (sz) {
+              var sizes = document.querySelectorAll('[data-dl-size="' + it.id + '"]');
+              for (var n = 0; n < sizes.length; n++) sizes[n].textContent = sz;
+            }
+          })(items[i]);
+        }
+
+        if (cfg.headline) {
+          var h = document.querySelector('[data-dl-headline]');
+          if (h) h.textContent = cfg.headline;
+        }
+        if (!resolved) { pendingNote(); return; }
+        applyDevice(urls, sizes);
+      })
+      .catch(pendingNote);   // 配置缺失 / file:// 打开，都落到这里
+  })();
+</script>
+
+</body>
+</html>
